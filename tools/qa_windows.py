@@ -18,6 +18,13 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["APPDATA"] = tempfile.mkdtemp(prefix="jeondu_appdata_")
 
+# 윈도우 CI 콘솔(cp1252)에서도 한글·이모지 로그가 깨지지 않게
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "windows_app"))
 SHOTS = os.path.join(ROOT, "screenshots")
