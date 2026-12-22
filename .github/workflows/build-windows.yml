@@ -1,0 +1,78 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "PyQt6>=6.7,<7" "pyinstaller>=6.10,<7" pillow
+
+      - name: PyQt6 offscreen UI smoke test
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python tools/qa_windows.py
+
+      - name: Build one-file EXE
+        run: >
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --name JeonduWindowCalendar
+          --icon windows_app/assets/icon.ico
+          --paths windows_app
+          --add-data "windows_app/assets;assets"
+          windows_app/main.py
+
+      - name: Verify EXE exists
+        shell: pwsh
+        run: |
+          $exe = "dist/JeonduWindowCalendar.exe"
+          if (!(Test-Path $exe)) { throw "EXE not found: $exe" }
+          $f = Get-Item $exe
+          "Built {0} ({1:N1} MB)" -f $f.Name, ($f.Length / 1MB)
+
+      - name: Launch smoke test (EXE)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\JeonduWindowCalendar.exe" -PassThru
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) { throw "EXE exited early with code $($p.ExitCode)" }
+          "EXE is running (pid $($p.Id))"
+          taskkill /PID $p.Id /T /F | Out-Null
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JeonduWindowCalendar-Windows-x64
+          path: |
+            dist/JeonduWindowCalendar.exe
+            windows_app/README-WINDOWS.txt
+          if-no-files-found: error
+
+      - name: Create GitHub Release (tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: 전두 유니버스 윈도우 달력 ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/JeonduWindowCalendar.exe
+            windows_app/README-WINDOWS.txt
